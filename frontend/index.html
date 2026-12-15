@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Klasifikasi Kematangan Tomat: HSV, Morfologi &amp; YCbCr KNN</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <h1>Klasifikasi Kematangan Tomat</h1>
+        <p class="subtitle">Segmentasi HSV + Morfologi Opening, Histogram YCbCr, dan K-Nearest Neighbors</p>
+      </div>
+      <div class="topbar-actions">
+        <div class="model-status" id="modelStatus" aria-live="polite">
+          <span class="status-dot" id="modelDot" aria-hidden="true"></span>
+          <span id="modelText">Memuat info model...</span>
+        </div>
+        <button type="button" class="theme-toggle" id="themeToggle" aria-pressed="false">
+          Mode Gelap
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container layout">
+    <section class="panel input-panel" aria-labelledby="inputHeading">
+      <h2 id="inputHeading">1. Input Citra Tomat</h2>
+
+      <input type="file" id="fileInput" accept=".jpg,.jpeg,.png,.webp" hidden />
+      <button type="button" class="dropzone" id="dropzone" aria-label="Unggah gambar tomat dari perangkat">
+        <span class="dropzone-empty" id="dropzoneEmpty">
+          <span class="dropzone-icon" aria-hidden="true">+</span>
+          <span><strong>Klik atau seret gambar tomat</strong> ke area ini</span>
+          <span class="dropzone-formats">Format: JPG, PNG, WEBP</span>
+        </span>
+        <img id="inputPreview" class="input-preview hidden" width="220" height="220" alt="Pratinjau citra tomat yang dipilih" />
+      </button>
+
+      <div class="selected-meta hidden" id="selectedMeta">
+        <span id="selectedName">-</span>
+        <button type="button" class="btn-link" id="clearInputBtn">Reset Pilihan</button>
+      </div>
+
+      <div class="samples-section">
+        <h3>Gambar Contoh Siap Uji</h3>
+        <div class="sample-grid" id="sampleGrid">
+          <p class="muted">Memuat daftar sampel...</p>
+        </div>
+      </div>
+
+      <div class="controls-section">
+        <h3>Parameter Segmentasi</h3>
+        <div class="control-row">
+          <label for="morphSelect">Operasi Morfologi</label>
+          <select id="morphSelect">
+            <option value="opening" selected>Opening (Default)</option>
+            <option value="closing">Closing</option>
+          </select>
+        </div>
+        <div class="control-row">
+          <label for="kernelSelect">Ukuran Kernel</label>
+          <select id="kernelSelect">
+            <option value="3">3 x 3</option>
+            <option value="5" selected>5 x 5 (Default)</option>
+            <option value="7">7 x 7</option>
+          </select>
+        </div>
+        <p class="hint" id="configHint">Menggunakan konfigurasi terlatih (Opening 5x5).</p>
+      </div>
+
+      <button type="button" class="btn-primary" id="predictBtn" disabled>
+        Analisis &amp; Klasifikasi
+      </button>
+      <div class="error-box hidden" id="errorBox" role="alert"></div>
+    </section>
+
+    <section class="panel result-panel" aria-labelledby="resultHeading">
+      <div class="result-placeholder" id="resultPlaceholder">
+        <h2 id="resultHeading">2. Hasil Pengolahan Citra &amp; Klasifikasi</h2>
+        <p class="muted">
+          Unggah foto tomat atau pilih salah satu gambar contoh di sebelah kiri, lalu tekan
+          <strong>Analisis &amp; Klasifikasi</strong> untuk melihat tahapan segmentasi HSV,
+          morfologi, profil histogram YCbCr, dan prediksi model KNN.
+        </p>
+      </div>
+
+      <div class="loading-state hidden" id="loadingState" role="status" aria-live="polite">
+        <h2>Memproses Citra Tomat...</h2>
+        <p class="muted">Menjalankan segmentasi HSV, operasi morfologi, ekstraksi histogram YCbCr 32-bin, dan inferensi KNN.</p>
+      </div>
+
+      <div class="result-content hidden" id="resultContent">
+        <div class="prediction-card" id="predictionCard">
+          <div>
+            <span class="pred-label">Hasil Prediksi Model</span>
+            <div class="pred-value-row">
+              <span class="pred-badge" id="predBadge">-</span>
+              <span class="pred-source" id="predSource">-</span>
+            </div>
+          </div>
+          <div class="pred-stats">
+            <div class="stat">
+              <span class="stat-label">Jarak KNN (Euclidean)</span>
+              <strong id="statDistance">-</strong>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Threshold Otsu</span>
+              <strong id="statOtsu">-</strong>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Area Objek</span>
+              <strong id="statArea">-</strong>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Kontur</span>
+              <strong id="statContours">-</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="stages-section">
+          <h3>Tahapan Segmentasi HSV &amp; Morfologi (128 x 128 px)</h3>
+          <div class="stages-asymmetric">
+            <div class="stages-intermediate">
+              <figure class="stage-card">
+                <img id="stageOriginal" width="128" height="128" alt="Citra asli dalam ruang warna RGB 128x128" />
+                <figcaption>1. Citra Asli RGB</figcaption>
+              </figure>
+              <figure class="stage-card">
+                <img id="stageSaturation" width="128" height="128" alt="Kanal Saturation dari ruang warna HSV" />
+                <figcaption>2. Kanal Saturation</figcaption>
+              </figure>
+              <figure class="stage-card">
+                <img id="stageOtsu" width="128" height="128" alt="Mask biner hasil thresholding Otsu" />
+                <figcaption>3. Threshold Otsu</figcaption>
+              </figure>
+              <figure class="stage-card">
+                <img id="stageMask" width="128" height="128" alt="Mask biner setelah operasi morfologi" />
+                <figcaption id="stageMaskCaption">4. Morfologi Opening</figcaption>
+              </figure>
+            </div>
+            <figure class="stage-card stage-featured">
+              <img id="stageSegmented" width="128" height="128" alt="Hasil akhir segmentasi objek tomat (ROI)" />
+              <figcaption>5. Hasil Segmentasi Akhir (ROI Tomat)</figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <div class="histogram-section">
+          <div class="hist-header">
+            <h3>Distribusi Piksel YCbCr pada Area Tomat Tersegmentasi (32 Bin per Kanal)</h3>
+            <div class="hist-legend">
+              <span class="legend-item"><i class="dot dot-y" aria-hidden="true"></i>Y (Luminance)</span>
+              <span class="legend-item"><i class="dot dot-cb" aria-hidden="true"></i>Cb (Blue-Diff)</span>
+              <span class="legend-item"><i class="dot dot-cr" aria-hidden="true"></i>Cr (Red-Diff)</span>
+            </div>
+          </div>
+          <canvas id="histCanvas" width="720" height="240" aria-label="Grafik histogram YCbCr 32 bin"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <p>Proyek Pengolahan Citra: Segmentasi Morfologi Opening &amp; Klasifikasi KNN YCbCr</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
